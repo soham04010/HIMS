@@ -1,0 +1,138 @@
+{
+  "info": {
+    "name": "ArogyaCare HIMS API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "End-to-end REST API collection for Hospital Information Management System (HIMS)"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth - Login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@hims.demo\",\n  \"password\": \"Demo@123\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Dashboard - Summary",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/dashboard",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+      }
+    },
+    {
+      "name": "Patients - Register",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/patients",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Priya Verma\",\n  \"age\": 32,\n  \"gender\": \"FEMALE\",\n  \"phone\": \"+91-9876500001\",\n  \"address\": \"12 MG Road, Pune\",\n  \"emergencyContactName\": \"Rahul Verma\",\n  \"emergencyContactPhone\": \"+91-9876500002\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Appointments - Book",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/appointments",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"patientId\": \"<patientId>\",\n  \"doctorId\": \"<doctorId>\",\n  \"appointmentDate\": \"2026-12-16\",\n  \"timeSlot\": \"11:00\",\n  \"reason\": \"Fever and cough\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Consultations - Save & Complete",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/consultations",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"appointmentId\": \"<appointmentId>\",\n  \"symptoms\": \"Fever 101F\",\n  \"diagnosis\": \"Viral pyrexia\",\n  \"notes\": \"Hydration advised\",\n  \"advice\": \"Rest 3 days\",\n  \"prescription\": [{ \"medicine\": \"Paracetamol 500mg\", \"dosage\": \"1 tab\", \"frequency\": \"1-0-1\", \"duration\": \"3 days\" }],\n  \"markCompleted\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "IPD - Admit & Allocate Bed",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/admissions",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"patientId\": \"<patientId>\",\n  \"doctorId\": \"<doctorId>\",\n  \"bedId\": \"<availableBedId>\",\n  \"department\": \"General Medicine\",\n  \"reason\": \"Observation\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Billing - Add Charge Item",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/bills/<billId>/items",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"category\": \"ROOM_BED\",\n  \"description\": \"General Ward Bed - 1 Day\",\n  \"quantity\": 1,\n  \"unitPrice\": 1500\n}"
+        }
+      }
+    },
+    {
+      "name": "Billing - Record Payment",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/bills/<billId>/payments",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 1500,\n  \"mode\": \"UPI\",\n  \"reference\": \"UPI-12345\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Discharge - Finalize & Release Bed",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/discharges",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"admissionId\": \"<admissionId>\",\n  \"finalDiagnosis\": \"Recovered\",\n  \"summary\": \"Vitals stable at discharge.\",\n  \"advice\": \"Follow up in 5 days.\"\n}"
+        }
+      }
+    }
+  ]
+}
