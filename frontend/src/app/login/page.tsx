@@ -1,22 +1,40 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Activity, ArrowRight, KeyRound, Loader2, Shield } from 'lucide-react';
+import {
+  Activity,
+  ArrowRight,
+  CreditCard,
+  Loader2,
+  Shield,
+  ShieldCheck,
+  Stethoscope,
+  UserCheck,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api';
+import { UserRole } from '@/lib/types';
+import { cn } from '@/lib/utils';
 
-const DEMO_ACCOUNTS = [
-  { role: 'Admin', email: 'admin@hims.demo', desc: 'Full system access & due override' },
-  { role: 'Reception', email: 'reception@hims.demo', desc: 'Patients, OPD booking & IPD beds' },
-  { role: 'Doctor', email: 'doctor@hims.demo', desc: 'OPD consultations & prescriptions' },
-  { role: 'Billing', email: 'billing@hims.demo', desc: 'Invoices, charges & payments' },
+const PORTAL_ROLES: Array<{
+  role: UserRole;
+  label: string;
+  subtitle: string;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  { role: 'RECEPTION', label: 'Reception', subtitle: 'OPD, Patients & IPD Desk', icon: UserCheck },
+  { role: 'DOCTOR', label: 'Doctor', subtitle: 'Consultations & Inpatients', icon: Stethoscope },
+  { role: 'BILLING', label: 'Billing', subtitle: 'Invoices & Payments', icon: CreditCard },
+  { role: 'ADMIN', label: 'Admin', subtitle: 'Governance & Overrides', icon: ShieldCheck },
 ];
 
 export default function LoginPage() {
   const { user, login } = useAuth();
   const router = useRouter();
+  const [selectedRole, setSelectedRole] = useState<UserRole>('RECEPTION');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -31,8 +49,8 @@ export default function LoginPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await login(email, password);
-      toast.success('Signed in successfully');
+      await login(email, password, selectedRole);
+      toast.success(`Signed in to ${selectedRole} workspace`);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Invalid login credentials'));
     } finally {
@@ -40,10 +58,7 @@ export default function LoginPage() {
     }
   };
 
-  const fillDemo = (demoEmail: string) => {
-    setEmail(demoEmail);
-    setPassword('Demo@123');
-  };
+  const activeMeta = PORTAL_ROLES.find((r) => r.role === selectedRole)!;
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col lg:flex-row">
@@ -62,43 +77,74 @@ export default function LoginPage() {
         <div className="my-10 space-y-5 max-w-lg">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-400/10 px-3 py-1 text-xs font-medium text-[#2bd4bd]">
             <Shield className="h-3.5 w-3.5" />
-            Role-Aware Clinical & Billing Operations
+            Role-Verified Clinical &amp; Billing Portal
           </span>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight">
             Connected Care from Registration to Discharge.
           </h1>
           <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-            Manage patient UHIDs, OPD appointments with slot conflict protection, doctor
-            consultations, IPD bed allocations, itemised billing, and audited discharges in one
-            unified workspace.
+            Each staff role accesses a dedicated workspace—receptionists manage OPD &amp; beds,
+            doctors conduct consultations, billing tracks charges &amp; settlements, and admins
+            oversee audits.
           </p>
         </div>
 
         <p className="text-xs text-slate-400">
-          Demo environment only — contains synthetic sample hospital data.
+          Synthetic demo hospital environment — no real patient PHI.
         </p>
       </div>
 
-      {/* Right Login Card */}
+      {/* Right Role-Based Login Card */}
       <div className="lg:w-1/2 flex items-center justify-center p-6 sm:p-12 bg-slate-50">
-        <div className="w-full max-w-md space-y-6">
+        <div className="w-full max-w-md space-y-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-            <h2 className="text-xl font-bold text-slate-900">Staff Sign In</h2>
+            <h2 className="text-xl font-bold text-slate-900">Staff Portal Sign In</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Sign in with your hospital staff credentials or select a demo role below.
+              Select your staff role and enter your credentials.
             </p>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            {/* Role Selector Tabs */}
+            <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {PORTAL_ROLES.map((item) => {
+                const Icon = item.icon;
+                const active = selectedRole === item.role;
+                return (
+                  <button
+                    key={item.role}
+                    type="button"
+                    onClick={() => setSelectedRole(item.role)}
+                    className={cn(
+                      'flex flex-col items-center justify-center rounded-xl border p-2.5 text-center transition-all',
+                      active
+                        ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
+                        : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:bg-slate-100'
+                    )}
+                  >
+                    <Icon
+                      className={cn('h-4 w-4 mb-1', active ? 'text-[#2bd4bd]' : 'text-slate-400')}
+                    />
+                    <span className="text-xs font-semibold">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 border border-slate-100">
+              Signing into <span className="font-semibold text-slate-900">{activeMeta.label}</span>{' '}
+              portal — {activeMeta.subtitle}
+            </div>
+
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
-                  Email Address
+                  Staff Email
                 </label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@hims.demo"
+                  placeholder="name@hospital.org"
                   className="mt-1.5 w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
                 />
               </div>
@@ -126,33 +172,18 @@ export default function LoginPage() {
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <>
-                    Sign In
+                    Sign In as {activeMeta.label}
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
               </button>
             </form>
-          </div>
 
-          {/* Quick-fill Reviewer Demo Accounts */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-              <KeyRound className="h-3.5 w-3.5 text-teal-600" />
-              Reviewer Quick-Fill Credentials (Password: Demo@123)
-            </div>
-            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => fillDemo(acc.email)}
-                  className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 text-left hover:border-teal-500 hover:bg-teal-50/40 transition-colors"
-                >
-                  <p className="text-xs font-bold text-slate-900">{acc.role}</p>
-                  <p className="text-[11px] font-mono text-slate-600 truncate">{acc.email}</p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">{acc.desc}</p>
-                </button>
-              ))}
+            <div className="mt-6 border-t border-slate-100 pt-4 text-center text-xs text-slate-600">
+              New hospital staff member?{' '}
+              <Link href="/register" className="font-semibold text-teal-700 hover:underline">
+                Create a staff account →
+              </Link>
             </div>
           </div>
         </div>

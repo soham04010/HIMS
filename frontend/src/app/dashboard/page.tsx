@@ -9,6 +9,7 @@ import {
   Plus,
   RefreshCcw,
   Search,
+  ShieldCheck,
   UserPlus,
   Users,
 } from 'lucide-react';
@@ -17,16 +18,47 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Card, EmptyState, LoadingState, StatusBadge } from '@/components/ui/primitives';
 import { useAuth } from '@/context/AuthContext';
 import api, { getErrorMessage } from '@/lib/api';
-import { DashboardResponse } from '@/lib/types';
+import { DashboardResponse, UserRole } from '@/lib/types';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 
+type ReportTab = 'appointments' | 'admissions' | 'dues';
+
+const ROLE_TABS: Record<UserRole, Array<{ id: ReportTab; label: string }>> = {
+  ADMIN: [
+    { id: 'appointments', label: 'Recent Appointments' },
+    { id: 'admissions', label: 'Active Inpatients' },
+    { id: 'dues', label: 'Pending Dues Report' },
+  ],
+  RECEPTION: [
+    { id: 'appointments', label: 'OPD Appointments' },
+    { id: 'admissions', label: 'Active Inpatients' },
+    { id: 'dues', label: 'Pending Dues' },
+  ],
+  DOCTOR: [
+    { id: 'appointments', label: 'OPD Queue' },
+    { id: 'admissions', label: 'Active Inpatients' },
+  ],
+  BILLING: [{ id: 'dues', label: 'Pending Dues Report' }],
+};
+
 export default function DashboardPage() {
-  const { hasRole } = useAuth();
+  const { user, hasRole } = useAuth();
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'appointments' | 'admissions' | 'dues'>('appointments');
+  const [tab, setTab] = useState<ReportTab>('appointments');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
+
+  const availableTabs = useMemo(
+    () => (user ? ROLE_TABS[user.role] : ROLE_TABS.RECEPTION),
+    [user]
+  );
+
+  useEffect(() => {
+    if (availableTabs.length > 0 && !availableTabs.some((t) => t.id === tab)) {
+      setTab(availableTabs[0].id);
+    }
+  }, [availableTabs, tab]);
 
   const fetchDashboard = useCallback(async () => {
     setLoading(true);
@@ -82,10 +114,14 @@ export default function DashboardPage() {
     );
   }, [data, search]);
 
+  const bedTotal = data?.metrics.beds.total || 0;
+  const occPct = bedTotal ? Math.round(((data?.metrics.beds.occupied || 0) / bedTotal) * 100) : 0;
+  const availPct = bedTotal ? Math.round(((data?.metrics.beds.available || 0) / bedTotal) * 100) : 0;
+
   return (
     <AppShell
-      title="Hospital Operations Dashboard"
-      subtitle="Real-time census, OPD schedule, bed occupancy, and pending billing summary"
+      title={`${user?.role ? user.role.charAt(0) + user.role.slice(1).toLowerCase() : ''} Dashboard`}
+      subtitle={`Welcome back, ${user?.name || 'Staff'} — live hospital census & operational overview`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -114,6 +150,15 @@ export default function DashboardPage() {
               Book Appointment
             </Link>
           )}
+          {hasRole('ADMIN') && (
+            <Link
+              href="/admin/users"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-slate-700" />
+              Audit Logs
+            </Link>
+          )}
         </div>
       }
     >
@@ -128,33 +173,49 @@ export default function DashboardPage() {
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Total Patients
                 </span>
-                <Users className="h-4 w-4 text-teal-600" />
+                <div className="rounded-lg bg-teal-50 p-1.5 text-teal-600">
+                  <Users className="h-4 w-4" />
+                </div>
               </div>
               <p className="mt-2 text-2xl font-bold text-slate-900">{data.metrics.totalPatients}</p>
-              <Link href="/patients" className="mt-1 inline-block text-xs font-medium text-teal-700 hover:underline">
+              <Link
+                href="/patients"
+                className="mt-1 inline-block text-xs font-medium text-teal-700 hover:underline"
+              >
                 View directory →
               </Link>
             </Card>
 
-            <Card className="p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Today&apos;s OPD
-                </span>
-                <CalendarClock className="h-4 w-4 text-indigo-600" />
-              </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900">{data.metrics.todayAppointments}</p>
-              <Link href="/appointments" className="mt-1 inline-block text-xs font-medium text-indigo-700 hover:underline">
-                Manage queue →
-              </Link>
-            </Card>
+            {hasRole('ADMIN', 'RECEPTION', 'DOCTOR') && (
+              <Card className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Today&apos;s OPD
+                  </span>
+                  <div className="rounded-lg bg-indigo-50 p-1.5 text-indigo-600">
+                    <CalendarClock className="h-4 w-4" />
+                  </div>
+                </div>
+                <p className="mt-2 text-2xl font-bold text-slate-900">
+                  {data.metrics.todayAppointments}
+                </p>
+                <Link
+                  href="/appointments"
+                  className="mt-1 inline-block text-xs font-medium text-indigo-700 hover:underline"
+                >
+                  Manage queue →
+                </Link>
+              </Card>
+            )}
 
             <Card className="p-5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Bed Occupancy
                 </span>
-                <BedDouble className="h-4 w-4 text-rose-600" />
+                <div className="rounded-lg bg-rose-50 p-1.5 text-rose-600">
+                  <BedDouble className="h-4 w-4" />
+                </div>
               </div>
               <p className="mt-2 text-2xl font-bold text-slate-900">
                 {data.metrics.beds.occupied} / {data.metrics.beds.total}
@@ -172,43 +233,86 @@ export default function DashboardPage() {
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Active Inpatients
                 </span>
-                <BedDouble className="h-4 w-4 text-sky-600" />
-              </div>
-              <p className="mt-2 text-2xl font-bold text-slate-900">{data.metrics.activeAdmissions}</p>
-              <Link href="/ipd" className="mt-1 inline-block text-xs font-medium text-sky-700 hover:underline">
-                IPD &amp; bed board →
-              </Link>
-            </Card>
-
-            <Card className="p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Pending Dues
-                </span>
-                <CreditCard className="h-4 w-4 text-amber-600" />
+                <div className="rounded-lg bg-sky-50 p-1.5 text-sky-600">
+                  <BedDouble className="h-4 w-4" />
+                </div>
               </div>
               <p className="mt-2 text-2xl font-bold text-slate-900">
-                {formatCurrency(data.metrics.pendingDues)}
+                {data.metrics.activeAdmissions}
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Across {data.metrics.unpaidBillsCount} open bill(s)
-              </p>
+              {hasRole('ADMIN', 'RECEPTION', 'DOCTOR') ? (
+                <Link
+                  href="/ipd"
+                  className="mt-1 inline-block text-xs font-medium text-sky-700 hover:underline"
+                >
+                  IPD &amp; bed board →
+                </Link>
+              ) : (
+                <p className="mt-1 text-xs text-slate-500">Currently admitted</p>
+              )}
             </Card>
+
+            {hasRole('ADMIN', 'RECEPTION', 'BILLING') && (
+              <Card className="p-5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Pending Dues
+                  </span>
+                  <div className="rounded-lg bg-amber-50 p-1.5 text-amber-600">
+                    <CreditCard className="h-4 w-4" />
+                  </div>
+                </div>
+                <p className="mt-2 text-2xl font-bold text-slate-900">
+                  {formatCurrency(data.metrics.pendingDues)}
+                </p>
+                <Link
+                  href="/billing"
+                  className="mt-1 inline-block text-xs font-medium text-amber-700 hover:underline"
+                >
+                  {data.metrics.unpaidBillsCount} open bill(s) →
+                </Link>
+              </Card>
+            )}
           </div>
 
-          {/* Searchable / Filterable Operational Report */}
+          {/* Visual Bed Utilization Strip */}
+          <Card className="p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-800">Hospital Bed Capacity Breakdown</span>
+              <div className="flex flex-wrap items-center gap-4 text-slate-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                  Occupied ({data.metrics.beds.occupied})
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                  Available ({data.metrics.beds.available})
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                  Cleaning ({data.metrics.beds.cleaning})
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
+                  Maintenance ({data.metrics.beds.maintenance})
+                </span>
+              </div>
+            </div>
+            <div className="mt-2.5 flex h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div className="bg-rose-500 transition-all" style={{ width: `${occPct}%` }} />
+              <div className="bg-emerald-500 transition-all" style={{ width: `${availPct}%` }} />
+            </div>
+          </Card>
+
+          {/* Role-Filtered Operational Report */}
           <Card className="overflow-hidden">
             <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex flex-wrap gap-1.5">
-                {[
-                  { id: 'appointments', label: 'Recent Appointments' },
-                  { id: 'admissions', label: 'Active Inpatients' },
-                  { id: 'dues', label: 'Pending Dues Report' },
-                ].map((t) => (
+                {availableTabs.map((t) => (
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => setTab(t.id as typeof tab)}
+                    onClick={() => setTab(t.id)}
                     className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                       tab === t.id
                         ? 'bg-slate-900 text-white'
@@ -280,7 +384,8 @@ export default function DashboardPage() {
                             <p className="text-xs text-slate-500">{apt.department}</p>
                           </td>
                           <td className="px-4 py-3 text-xs text-slate-600">
-                            {apt.appointmentDate} • <span className="font-semibold">{apt.timeSlot}</span>
+                            {apt.appointmentDate} •{' '}
+                            <span className="font-semibold">{apt.timeSlot}</span>
                           </td>
                           <td className="px-4 py-3">
                             <StatusBadge status={apt.status} />

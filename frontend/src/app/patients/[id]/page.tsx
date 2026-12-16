@@ -3,16 +3,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, BedDouble, CalendarClock, CreditCard, FileText } from 'lucide-react';
+import { ArrowLeft, BedDouble, CalendarClock, CalendarPlus, CreditCard, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { Card, EmptyState, LoadingState, StatusBadge } from '@/components/ui/primitives';
+import { useAuth } from '@/context/AuthContext';
 import api, { getErrorMessage } from '@/lib/api';
 import { Patient } from '@/lib/types';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 
 export default function PatientProfilePage() {
   const params = useParams<{ id: string }>();
+  const { hasRole } = useAuth();
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'appointments' | 'admissions' | 'bills'>('appointments');
@@ -38,13 +40,33 @@ export default function PatientProfilePage() {
       title={patient ? `${patient.fullName}` : 'Patient Profile'}
       subtitle={patient ? `UHID: ${patient.uhid}` : 'Complete clinical & financial history'}
       actions={
-        <Link
-          href="/patients"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Patients
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/patients"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back to Patients
+          </Link>
+          {patient && hasRole('ADMIN', 'RECEPTION', 'DOCTOR') && (
+            <Link
+              href={`/appointments?new=1&patientId=${patient.id}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <CalendarPlus className="h-3.5 w-3.5 text-[#2bd4bd]" />
+              Book OPD
+            </Link>
+          )}
+          {patient && hasRole('ADMIN', 'RECEPTION', 'DOCTOR') && (
+            <Link
+              href={`/ipd?admitPatientId=${patient.id}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-700"
+            >
+              <BedDouble className="h-3.5 w-3.5" />
+              Admit IPD
+            </Link>
+          )}
+        </div>
       }
     >
       {loading || !patient ? (
@@ -88,10 +110,12 @@ export default function PatientProfilePage() {
           {/* History Tabs */}
           <div className="flex flex-wrap gap-2">
             {[
-              { id: 'appointments', label: `Appointments & Consultations (${patient.appointments?.length || 0})`, icon: CalendarClock },
-              { id: 'admissions', label: `IPD Admissions & Discharges (${patient.admissions?.length || 0})`, icon: BedDouble },
-              { id: 'bills', label: `Billing & Payments (${patient.bills?.length || 0})`, icon: CreditCard },
-            ].map((item) => {
+              { id: 'appointments', label: `Appointments & Consultations (${patient.appointments?.length || 0})`, icon: CalendarClock, visible: true },
+              { id: 'admissions', label: `IPD Admissions & Discharges (${patient.admissions?.length || 0})`, icon: BedDouble, visible: true },
+              { id: 'bills', label: `Billing & Payments (${patient.bills?.length || 0})`, icon: CreditCard, visible: hasRole('ADMIN', 'RECEPTION', 'BILLING') },
+            ]
+              .filter((t) => t.visible)
+              .map((item) => {
               const Icon = item.icon;
               return (
                 <button
@@ -133,13 +157,15 @@ export default function PatientProfilePage() {
                           {apt.appointmentDate} at {apt.timeSlot} • Reason: {apt.reason}
                         </p>
                       </div>
-                      <Link
-                        href={`/consultations/${apt.id}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50"
-                      >
-                        <FileText className="h-3.5 w-3.5" />
-                        {apt.consultation ? 'View Consultation' : 'Open Consultation'}
-                      </Link>
+                      {hasRole('ADMIN', 'RECEPTION', 'DOCTOR') && (
+                        <Link
+                          href={`/consultations/${apt.id}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-teal-700 hover:bg-teal-50"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          {apt.consultation ? 'View Consultation' : 'Open Consultation'}
+                        </Link>
+                      )}
                     </div>
                     {apt.consultation && (
                       <div className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-700 space-y-1">

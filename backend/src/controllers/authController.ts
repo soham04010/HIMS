@@ -1,3 +1,4 @@
+import { UserRole } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { Request, Response } from 'express';
 import jwt, { SignOptions } from 'jsonwebtoken';
@@ -6,7 +7,11 @@ import { prisma } from '../config/prisma';
 import { AppError, asyncHandler } from '../utils/errors';
 
 export const login = asyncHandler(async (req: Request, res: Response) => {
-  const { email, password } = req.body;
+  const { email, password, role } = req.body as {
+    email: string;
+    password: string;
+    role?: UserRole;
+  };
 
   const user = await prisma.user.findUnique({
     where: { email: email.toLowerCase().trim() },
@@ -20,6 +25,13 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   const isMatch = await bcrypt.compare(password, user.passwordHash);
   if (!isMatch) {
     throw new AppError('Invalid email or password', 401);
+  }
+
+  if (role && user.role !== role) {
+    throw new AppError(
+      `Role mismatch: this account belongs to ${user.role}, not ${role}`,
+      403
+    );
   }
 
   const signOptions: SignOptions = {
@@ -37,6 +49,81 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
       email: user.email,
       role: user.role,
       doctorProfile: user.doctorProfile,
+    },
+  });
+});
+
+export const register = asyncHandler(async (req: Request, res: Response) => {
+  const { name, email, password, role, department, speciality } = req.body as {
+    name: string;
+    email: string;
+    password: string;
+    role: 'RECEPTION' | 'DOCTOR' | 'BILLING';
+    department?: string;
+    speciality?: string;
+  };
+
+  const normalizedEmail = email.toLowerCase().trim();
+  const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+  if (existing) {
+    throw new AppError('An account with this email already exists', 409);
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10);
+
+  const createdUser = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: {
+        name: name.trim(),
+        email: normalizedEmail,
+        passwordHash,
+        role: role as UserRole,
+        active: true,
+      },
+    });
+
+    if (role === 'DOCTOR') {
+      await tx.doctor.create({
+        data: {
+          userId: user.id,
+          name: name.trim().startsWith('Dr.') ? name.trim() : `Dr. ${name.trim()}`,
+          department: department?.trim() || 'General Medicine',
+          speciality: speciality?.trim() || 'General Physician',
+          consultationFee: 600,
+          availability: {
+            days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
+            startTime: '09:00',
+            endTime: '17:00',
+            slotMinutes: 30,
+          },
+        },
+      });
+    }
+
+    return tx.user.findUniqueOrThrow({
+      where: { id: user.id },
+      include: { doctorProfile: { select: { id: true, department: true, speciality: true } } },
+    });
+  });
+
+  const signOptions: SignOptions = {
+    expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'],
+  };
+  const token = jwt.sign(
+    { id: createdUser.id, role: createdUser.role },
+    env.JWT_SECRET,
+    signOptions
+  );
+
+  res.status(201).json({
+    success: true,
+    token,
+    user: {
+      id: createdUser.id,
+      name: createdUser.name,
+      email: createdUser.email,
+      role: createdUser.role,
+      doctorProfile: createdUser.doctorProfile,
     },
   });
 });
@@ -116,4 +203,15 @@ export const toggleUserActive = asyncHandler(async (req: Request, res: Response)
   });
 
   res.json({ success: true, user });
+});
+
+export const listAuditLogs = asyncHandler(async (_req: Request, res: Response) => {
+  const logs = await prisma.auditLog.findMany({
+    take: 50,
+    orderBy: { createdAt: 'desc' },
+    include: {
+      user: { select: { id: true, name: true, email: true, role: true } },
+    },
+  });
+  res.json({ success: true, logs });
 });

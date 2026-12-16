@@ -6,11 +6,11 @@ import { useParams } from 'next/navigation';
 import { ArrowLeft, CreditCard, Download, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
-import { Card, LoadingState, Modal, StatusBadge } from '@/components/ui/primitives';
+import { Card, ConfirmModal, LoadingState, Modal, StatusBadge } from '@/components/ui/primitives';
 import { useAuth } from '@/context/AuthContext';
 import api, { getErrorMessage } from '@/lib/api';
 import { downloadBillPdf } from '@/lib/pdf';
-import { Bill, BillItemCategory, PaymentMode } from '@/lib/types';
+import { Bill, BillItem, BillItemCategory, PaymentMode } from '@/lib/types';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 
 const CATEGORIES: BillItemCategory[] = [
@@ -51,6 +51,8 @@ export default function BillDetailPage() {
   const [discountInput, setDiscountInput] = useState('0');
   const [taxInput, setTaxInput] = useState('0');
   const [updatingMeta, setUpdatingMeta] = useState(false);
+  const [itemToDelete, setItemToDelete] = useState<BillItem | null>(null);
+  const [deletingItem, setDeletingItem] = useState(false);
 
   const loadBill = useCallback(async () => {
     setLoading(true);
@@ -253,7 +255,7 @@ export default function BillDetailPage() {
                             <td className="px-4 py-3 text-right">
                               <button
                                 type="button"
-                                onClick={() => handleRemoveItem(item.id)}
+                                onClick={() => setItemToDelete(item)}
                                 className="rounded p-1 text-rose-600 hover:bg-rose-50"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -515,6 +517,22 @@ export default function BillDetailPage() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        open={Boolean(itemToDelete)}
+        onClose={() => setItemToDelete(null)}
+        title="Remove Bill Line Item?"
+        message={`Remove "${itemToDelete?.description || ''}" (${formatCurrency(itemToDelete?.total || 0)}) from this invoice? Totals will be recalculated automatically.`}
+        confirmLabel="Remove Charge"
+        loading={deletingItem}
+        onConfirm={async () => {
+          if (!itemToDelete) return;
+          setDeletingItem(true);
+          await handleRemoveItem(itemToDelete.id);
+          setDeletingItem(false);
+          setItemToDelete(null);
+        }}
+      />
     </AppShell>
   );
 }

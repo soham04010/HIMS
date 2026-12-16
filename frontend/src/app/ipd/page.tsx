@@ -16,7 +16,7 @@ import { AppShell } from '@/components/layout/AppShell';
 import { Card, EmptyState, LoadingState, Modal, StatusBadge } from '@/components/ui/primitives';
 import { useAuth } from '@/context/AuthContext';
 import api, { getErrorMessage } from '@/lib/api';
-import { Admission, Bed, BedStatus, Doctor, Patient } from '@/lib/types';
+import { Admission, Bed, BedStatus, BedType, Doctor, Patient } from '@/lib/types';
 import { formatCurrency, formatDateTime } from '@/lib/utils';
 
 function IpdContent() {
@@ -33,6 +33,12 @@ function IpdContent() {
   const [loading, setLoading] = useState(true);
   const [bedStatusFilter, setBedStatusFilter] = useState('ALL');
 
+  const nowLocalInput = () => {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
   // Admit Modal
   const [admitOpen, setAdmitOpen] = useState(false);
   const [admitSaving, setAdmitSaving] = useState(false);
@@ -41,14 +47,27 @@ function IpdContent() {
     doctorId: '',
     bedId: '',
     department: 'General Medicine',
+    admittedAt: nowLocalInput(),
     reason: '',
     autoAddInitialBedCharge: false,
+  });
+
+  // Add Bed Modal (Admin)
+  const [bedOpen, setBedOpen] = useState(false);
+  const [bedSaving, setBedSaving] = useState(false);
+  const [bedForm, setBedForm] = useState({
+    wardName: 'General Ward A',
+    roomNumber: '103',
+    bedNumber: '',
+    bedType: 'GENERAL' as BedType,
+    dailyRate: '1500',
   });
 
   // Discharge Modal
   const [dischargeTarget, setDischargeTarget] = useState<Admission | null>(null);
   const [dischargeSaving, setDischargeSaving] = useState(false);
   const [dischargeForm, setDischargeForm] = useState({
+    dischargeAt: nowLocalInput(),
     finalDiagnosis: '',
     summary: '',
     advice: '',
@@ -125,6 +144,7 @@ function IpdContent() {
         doctorId: '',
         bedId: '',
         department: 'General Medicine',
+        admittedAt: nowLocalInput(),
         reason: '',
         autoAddInitialBedCharge: false,
       });
@@ -146,11 +166,31 @@ function IpdContent() {
     }
   };
 
+  const handleCreateBed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBedSaving(true);
+    try {
+      await api.post('/beds', {
+        ...bedForm,
+        dailyRate: Number(bedForm.dailyRate),
+      });
+      toast.success(`Added bed ${bedForm.bedNumber}`);
+      setBedOpen(false);
+      setBedForm({ ...bedForm, bedNumber: '' });
+      await loadAll();
+    } catch (err) {
+      toast.error(getErrorMessage(err, 'Failed to add bed'));
+    } finally {
+      setBedSaving(false);
+    }
+  };
+
   const openDischargeModal = async (adm: Admission) => {
     try {
       const res = await api.get(`/admissions/${adm.id}`);
       setDischargeTarget(res.data.admission);
       setDischargeForm({
+        dischargeAt: nowLocalInput(),
         finalDiagnosis: '',
         summary: '',
         advice: '',
@@ -177,6 +217,7 @@ function IpdContent() {
     try {
       await api.post('/discharges', {
         admissionId: dischargeTarget.id,
+        dischargeAt: dischargeForm.dischargeAt || undefined,
         finalDiagnosis: dischargeForm.finalDiagnosis,
         summary: dischargeForm.summary,
         advice: dischargeForm.advice,
@@ -199,16 +240,28 @@ function IpdContent() {
       title="IPD Admissions & Bed Management"
       subtitle="Live ward occupancy board, patient admissions, and discharge workflow"
       actions={
-        canAdmit && (
-          <button
-            type="button"
-            onClick={() => setAdmitOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-          >
-            <Plus className="h-4 w-4 text-[#2bd4bd]" />
-            Admit Patient
-          </button>
-        )
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setBedOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <BedDouble className="h-4 w-4 text-teal-600" />
+              Add Bed
+            </button>
+          )}
+          {canAdmit && (
+            <button
+              type="button"
+              onClick={() => setAdmitOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              <Plus className="h-4 w-4 text-[#2bd4bd]" />
+              Admit Patient
+            </button>
+          )}
+        </div>
       }
     >
       {loading ? (
@@ -287,7 +340,7 @@ function IpdContent() {
                           </td>
                           <td className="px-4 py-3 text-right">
                             <div className="inline-flex items-center gap-2">
-                              {mainBill && (
+                              {mainBill && hasRole('ADMIN', 'RECEPTION', 'BILLING') && (
                                 <Link
                                   href={`/billing/${mainBill.id}`}
                                   className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
@@ -491,6 +544,19 @@ function IpdContent() {
 
           <div>
             <label className="block text-xs font-semibold text-slate-700">
+              Admission Date &amp; Time *
+            </label>
+            <input
+              type="datetime-local"
+              required
+              value={admitForm.admittedAt}
+              onChange={(e) => setAdmitForm({ ...admitForm, admittedAt: e.target.value })}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">
               Reason for Admission *
             </label>
             <textarea
@@ -553,7 +619,7 @@ function IpdContent() {
                     Outstanding Balance: {formatCurrency(targetPendingBalance)}
                   </p>
                 </div>
-                {dischargeTarget.bills?.[0] && (
+                {dischargeTarget.bills?.[0] && hasRole('ADMIN', 'RECEPTION', 'BILLING') && (
                   <Link
                     href={`/billing/${dischargeTarget.bills[0].id}`}
                     className="rounded-lg bg-white border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
@@ -600,16 +666,32 @@ function IpdContent() {
               )}
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">Final Diagnosis *</label>
-              <input
-                required
-                value={dischargeForm.finalDiagnosis}
-                onChange={(e) =>
-                  setDischargeForm({ ...dischargeForm, finalDiagnosis: e.target.value })
-                }
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  Discharge Date &amp; Time *
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={dischargeForm.dischargeAt}
+                  onChange={(e) =>
+                    setDischargeForm({ ...dischargeForm, dischargeAt: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">Final Diagnosis *</label>
+                <input
+                  required
+                  value={dischargeForm.finalDiagnosis}
+                  onChange={(e) =>
+                    setDischargeForm({ ...dischargeForm, finalDiagnosis: e.target.value })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
             </div>
 
             <div>
@@ -671,6 +753,83 @@ function IpdContent() {
             </div>
           </form>
         )}
+      </Modal>
+
+      {/* Admin Add Bed Modal */}
+      <Modal open={bedOpen} onClose={() => setBedOpen(false)} title="Add Hospital Bed">
+        <form onSubmit={handleCreateBed} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700">Ward Name *</label>
+              <input
+                required
+                value={bedForm.wardName}
+                onChange={(e) => setBedForm({ ...bedForm, wardName: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Room Number *</label>
+              <input
+                required
+                value={bedForm.roomNumber}
+                onChange={(e) => setBedForm({ ...bedForm, roomNumber: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Bed Number *</label>
+              <input
+                required
+                placeholder="e.g. GW-103-A"
+                value={bedForm.bedNumber}
+                onChange={(e) => setBedForm({ ...bedForm, bedNumber: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Bed Type *</label>
+              <select
+                value={bedForm.bedType}
+                onChange={(e) => setBedForm({ ...bedForm, bedType: e.target.value as BedType })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="GENERAL">GENERAL</option>
+                <option value="SEMI_PRIVATE">SEMI_PRIVATE</option>
+                <option value="PRIVATE">PRIVATE</option>
+                <option value="ICU">ICU</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Daily Rate (INR) *</label>
+              <input
+                type="number"
+                min={0}
+                required
+                value={bedForm.dailyRate}
+                onChange={(e) => setBedForm({ ...bedForm, dailyRate: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setBedOpen(false)}
+              className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={bedSaving}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white"
+            >
+              {bedSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Create Bed
+            </button>
+          </div>
+        </form>
       </Modal>
     </AppShell>
   );

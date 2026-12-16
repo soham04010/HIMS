@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { Bill, Discharge } from '@/lib/types';
+import { Appointment, Bill, Consultation, Discharge } from '@/lib/types';
 
 export function downloadBillPdf(bill: Bill) {
   const doc = new jsPDF();
@@ -108,4 +108,61 @@ export function downloadDischargePdf(discharge: Discharge) {
   }
 
   doc.save(`Discharge-${patient?.uhid || discharge.id}.pdf`);
+}
+
+export function downloadPrescriptionPdf(appointment: Appointment, consultation: Consultation) {
+  const doc = new jsPDF();
+  const patient = appointment.patient;
+  const doctor = appointment.doctor;
+
+  doc.setFillColor(15, 23, 42);
+  doc.rect(0, 0, 210, 30, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(18);
+  doc.text('ArogyaCare HIMS — OPD Prescription', 14, 15);
+  doc.setFontSize(10);
+  doc.setTextColor(45, 212, 191);
+  doc.text(
+    `${doctor?.name || 'Doctor'} (${doctor?.department || ''})   |   Date: ${appointment.appointmentDate}`,
+    14,
+    23
+  );
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFontSize(10);
+  doc.text(`Patient: ${patient?.fullName || 'N/A'} (${patient?.uhid || ''})`, 14, 40);
+  doc.text(`Age/Gender: ${patient?.age ?? '-'} / ${patient?.gender || '-'}`, 14, 46);
+  if (consultation.vitals) {
+    const v = consultation.vitals;
+    doc.text(
+      `Vitals: BP ${v.bp || '-'} | Pulse ${v.pulse || '-'} | Temp ${v.temp || '-'} | SpO2 ${v.spo2 || '-'}`,
+      14,
+      52
+    );
+  }
+
+  doc.setFontSize(11);
+  doc.text(`Diagnosis: ${consultation.diagnosis}`, 14, 62);
+  doc.setFontSize(10);
+  doc.text(`Symptoms: ${consultation.symptoms}`, 14, 69);
+
+  autoTable(doc, {
+    startY: 77,
+    head: [['Medicine', 'Dosage', 'Frequency', 'Duration', 'Instructions']],
+    body: (consultation.prescription || []).map((item) => [
+      item.medicine,
+      item.dosage,
+      item.frequency,
+      item.duration,
+      item.instructions || '—',
+    ]),
+    headStyles: { fillColor: [15, 23, 42] },
+  });
+
+  const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY || 125;
+  doc.setFontSize(10);
+  doc.text('Advice & Follow-Up:', 14, finalY + 12);
+  doc.text(doc.splitTextToSize(consultation.advice || 'Follow up as advised.', 180), 14, finalY + 18);
+
+  doc.save(`Rx-${patient?.uhid || appointment.id}.pdf`);
 }

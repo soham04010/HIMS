@@ -3,13 +3,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, BedDouble, CheckCircle2, Loader2, Plus, Trash2 } from 'lucide-react';
+import { ArrowLeft, BedDouble, CheckCircle2, Download, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
 import { Card, LoadingState, StatusBadge } from '@/components/ui/primitives';
 import { useAuth } from '@/context/AuthContext';
 import api, { getErrorMessage } from '@/lib/api';
-import { Appointment, PrescriptionItem } from '@/lib/types';
+import { downloadPrescriptionPdf } from '@/lib/pdf';
+import { Appointment, Consultation, PrescriptionItem } from '@/lib/types';
 
 export default function ConsultationPage() {
   const params = useParams<{ appointmentId: string }>();
@@ -18,6 +19,7 @@ export default function ConsultationPage() {
   const canEdit = hasRole('ADMIN', 'DOCTOR');
 
   const [appointment, setAppointment] = useState<Appointment | null>(null);
+  const [consultation, setConsultation] = useState<Consultation | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -36,6 +38,7 @@ export default function ConsultationPage() {
       const res = await api.get(`/consultations/appointment/${params.appointmentId}`);
       const apt: Appointment = res.data.appointment;
       setAppointment(apt);
+      setConsultation(res.data.consultation || null);
 
       if (res.data.consultation) {
         const c = res.data.consultation;
@@ -122,6 +125,16 @@ export default function ConsultationPage() {
             <ArrowLeft className="h-3.5 w-3.5" />
             Back to OPD
           </Link>
+          {appointment && consultation && (
+            <button
+              type="button"
+              onClick={() => downloadPrescriptionPdf(appointment, consultation)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download Rx PDF
+            </button>
+          )}
           {appointment && hasRole('ADMIN', 'RECEPTION', 'DOCTOR') && (
             <button
               type="button"

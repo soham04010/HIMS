@@ -14,8 +14,10 @@ import {
 import {
   createUser,
   getMe,
+  listAuditLogs,
   listUsers,
   login,
+  register,
   toggleUserActive,
 } from '../controllers/authController';
 import { createBed, listBeds, updateBedStatus } from '../controllers/bedController';
@@ -61,6 +63,7 @@ import {
   doctorSchema,
   loginSchema,
   patientSchema,
+  registerSchema,
   updateAppointmentStatusSchema,
   updateBedStatusSchema,
   updateBillMetaSchema,
@@ -70,10 +73,12 @@ const router = Router();
 
 // Auth & User Management
 router.post('/auth/login', validateBody(loginSchema), login);
+router.post('/auth/register', validateBody(registerSchema), register);
 router.get('/auth/me', protect, getMe);
 router.get('/users', protect, authorize(UserRole.ADMIN), listUsers);
 router.post('/users', protect, authorize(UserRole.ADMIN), validateBody(createUserSchema), createUser);
 router.patch('/users/:id/toggle', protect, authorize(UserRole.ADMIN), toggleUserActive);
+router.get('/audit-logs', protect, authorize(UserRole.ADMIN), listAuditLogs);
 
 // Dashboard
 router.get('/dashboard', protect, getDashboardSummary);
@@ -115,8 +120,18 @@ router.put(
 );
 
 // Appointments (OPD)
-router.get('/appointments', protect, listAppointments);
-router.get('/appointments/:id', protect, getAppointmentById);
+router.get(
+  '/appointments',
+  protect,
+  authorize(UserRole.ADMIN, UserRole.RECEPTION, UserRole.DOCTOR),
+  listAppointments
+);
+router.get(
+  '/appointments/:id',
+  protect,
+  authorize(UserRole.ADMIN, UserRole.RECEPTION, UserRole.DOCTOR),
+  getAppointmentById
+);
 router.post(
   '/appointments',
   protect,
@@ -133,7 +148,12 @@ router.patch(
 );
 
 // Consultations
-router.get('/consultations/appointment/:appointmentId', protect, getConsultationByAppointment);
+router.get(
+  '/consultations/appointment/:appointmentId',
+  protect,
+  authorize(UserRole.ADMIN, UserRole.RECEPTION, UserRole.DOCTOR),
+  getConsultationByAppointment
+);
 router.post(
   '/consultations',
   protect,
@@ -165,8 +185,18 @@ router.post(
 );
 
 // Billing & Payments
-router.get('/bills', protect, listBills);
-router.get('/bills/:id', protect, getBillById);
+router.get(
+  '/bills',
+  protect,
+  authorize(UserRole.ADMIN, UserRole.BILLING, UserRole.RECEPTION),
+  listBills
+);
+router.get(
+  '/bills/:id',
+  protect,
+  authorize(UserRole.ADMIN, UserRole.BILLING, UserRole.RECEPTION),
+  getBillById
+);
 router.post(
   '/bills',
   protect,

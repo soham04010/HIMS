@@ -1,12 +1,19 @@
 'use client';
 
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { CalendarPlus, Loader2, Search, Stethoscope } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/layout/AppShell';
-import { Card, EmptyState, LoadingState, Modal, StatusBadge } from '@/components/ui/primitives';
+import {
+  Card,
+  ConfirmModal,
+  EmptyState,
+  LoadingState,
+  Modal,
+  StatusBadge,
+} from '@/components/ui/primitives';
 import { useAuth } from '@/context/AuthContext';
 import api, { getErrorMessage } from '@/lib/api';
 import { Appointment, AppointmentStatus, Doctor, Patient } from '@/lib/types';
@@ -35,6 +42,9 @@ function AppointmentsContent() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [bookedSlots, setBookedSlots] = useState<string[]>([]);
   const [form, setForm] = useState({
     patientId: '',
     doctorId: '',
@@ -72,10 +82,52 @@ function AppointmentsContent() {
   }, [loadData]);
 
   useEffect(() => {
+    const pid = searchParams.get('patientId');
+    if (pid) {
+      setForm((prev) => ({ ...prev, patientId: pid }));
+    }
     if (searchParams.get('new') === '1' && canBook) {
       setModalOpen(true);
     }
   }, [searchParams, canBook]);
+
+  // Fetch booked slots for selected doctor + date so UI highlights conflicts
+  useEffect(() => {
+    if (!modalOpen || !form.doctorId || !form.appointmentDate) {
+      setBookedSlots([]);
+      return;
+    }
+    api
+      .get('/appointments', {
+        params: { doctorId: form.doctorId, date: form.appointmentDate },
+      })
+      .then((res) => {
+        const taken = (res.data.appointments as Appointment[])
+          .filter((a) => a.status !== 'CANCELLED')
+          .map((a) => a.timeSlot);
+        setBookedSlots(taken);
+      })
+      .catch(() => setBookedSlots([]));
+  }, [modalOpen, form.doctorId, form.appointmentDate]);
+
+  const ALL_SLOTS = useMemo(
+    () => [
+      '09:00',
+      '09:30',
+      '10:00',
+      '10:30',
+      '11:00',
+      '11:30',
+      '12:00',
+      '14:00',
+      '14:30',
+      '15:00',
+      '15:30',
+      '16:00',
+      '16:30',
+    ],
+    []
+  );
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -250,7 +302,7 @@ function AppointmentsContent() {
                           apt.status !== 'CANCELLED' && (
                             <button
                               type="button"
-                              onClick={() => transitionStatus(apt.id, 'CANCELLED')}
+                              onClick={() => setCancelTarget(apt)}
                               className="rounded-md border border-rose-200 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
                             >
                               Cancel
@@ -319,31 +371,27 @@ function AppointmentsContent() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700">Time Slot *</label>
+              <label className="block text-xs font-semibold text-slate-700">
+                Time Slot *{' '}
+                {bookedSlots.length > 0 && (
+                  <span className="font-normal text-amber-700">
+                    ({bookedSlots.length} booked)
+                  </span>
+                )}
+              </label>
               <select
                 value={form.timeSlot}
                 onChange={(e) => setForm({ ...form, timeSlot: e.target.value })}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               >
-                {[
-                  '09:00',
-                  '09:30',
-                  '10:00',
-                  '10:30',
-                  '11:00',
-                  '11:30',
-                  '12:00',
-                  '14:00',
-                  '14:30',
-                  '15:00',
-                  '15:30',
-                  '16:00',
-                  '16:30',
-                ].map((slot) => (
-                  <option key={slot} value={slot}>
-                    {slot}
-                  </option>
-                ))}
+                {ALL_SLOTS.map((slot) => {
+                  const isTaken = bookedSlots.includes(slot);
+                  return (
+                    <option key={slot} value={slot} disabled={isTaken}>
+                      {slot} {isTaken ? '(Booked)' : ''}
+                    </option>
+                  );
+                })}
               </select>
             </div>
           </div>
@@ -379,6 +427,22 @@ function AppointmentsContent() {
           </div>
         </form>
       </Modal>
+
+      <ConfirmModal
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        title="Cancel OPD Appointment?"
+        message={`Cancel appointment for ${cancelTarget?.patient?.fullName || 'this patient'} on ${cancelTarget?.appointmentDate} at ${cancelTarget?.timeSlot}? This frees the time slot for other bookings.`}
+        confirmLabel="Cancel Appointment"
+        loading={cancelling}
+        onConfirm={async () => {
+          if (!cancelTarget) return;
+          setCancelling(true);
+          await transitionStatus(cancelTarget.id, 'CANCELLED');
+          setCancelling(false);
+          setCancelTarget(null);
+        }}
+      />
     </AppShell>
   );
 }

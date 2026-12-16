@@ -97,8 +97,8 @@ npx tsx scripts/verify-e2e.ts
 
 Interactive OpenAPI documentation is available at **`GET /api/docs`** and a Postman collection is provided at [`HIMS.postman_collection.json`](./HIMS.postman_collection.json).
 
-- `POST /api/auth/login`, `GET /api/auth/me`
-- `GET /api/users`, `POST /api/users`, `PATCH /api/users/:id/toggle` *(Admin)*
+- `POST /api/auth/login`, `POST /api/auth/register` *(non-Admin roles only)*, `GET /api/auth/me`
+- `GET /api/users`, `POST /api/users`, `PATCH /api/users/:id/toggle`, `GET /api/audit-logs` *(Admin)*
 - `GET /api/dashboard`
 - `GET /api/patients`, `GET /api/patients/:id`, `POST /api/patients`, `PUT /api/patients/:id`
 - `GET /api/doctors`, `POST /api/doctors`, `PUT /api/doctors/:id`

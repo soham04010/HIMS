@@ -268,7 +268,18 @@ function PatientsContent() {
               <input
                 type="date"
                 value={form.dateOfBirth}
-                onChange={(e) => setForm({ ...form, dateOfBirth: e.target.value })}
+                onChange={(e) => {
+                  const dob = e.target.value;
+                  let computedAge = form.age;
+                  if (dob) {
+                    const birth = new Date(dob);
+                    if (!Number.isNaN(birth.getTime())) {
+                      const diff = Math.floor((Date.now() - birth.getTime()) / (365.25 * 24 * 60 * 60 * 1000));
+                      if (diff >= 0 && diff <= 130) computedAge = String(diff);
+                    }
+                  }
+                  setForm({ ...form, dateOfBirth: dob, age: computedAge });
+                }}
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
             </div>

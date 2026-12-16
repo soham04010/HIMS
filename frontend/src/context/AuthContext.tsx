@@ -5,11 +5,21 @@ import { useRouter } from 'next/navigation';
 import api from '@/lib/api';
 import { User, UserRole } from '@/lib/types';
 
+interface RegisterPayload {
+  name: string;
+  email: string;
+  password: string;
+  role: 'RECEPTION' | 'DOCTOR' | 'BILLING';
+  department?: string;
+  speciality?: string;
+}
+
 interface AuthContextValue {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, role?: UserRole) => Promise<void>;
+  register: (payload: RegisterPayload) => Promise<void>;
   logout: () => void;
   hasRole: (...roles: UserRole[]) => boolean;
 }
@@ -32,7 +42,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         localStorage.removeItem('hims_user');
       }
-      // Refresh user profile from server
       api
         .get('/auth/me')
         .then((res) => {
@@ -53,10 +62,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const login = useCallback(
-    async (email: string, password: string) => {
-      const res = await api.post('/auth/login', { email, password });
-      const { token: newToken, user: newUser } = res.data;
+  const persistSession = useCallback(
+    (newToken: string, newUser: User) => {
       localStorage.setItem('hims_token', newToken);
       localStorage.setItem('hims_user', JSON.stringify(newUser));
       setToken(newToken);
@@ -64,6 +71,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       router.push('/dashboard');
     },
     [router]
+  );
+
+  const login = useCallback(
+    async (email: string, password: string, role?: UserRole) => {
+      const res = await api.post('/auth/login', { email, password, role });
+      persistSession(res.data.token, res.data.user);
+    },
+    [persistSession]
+  );
+
+  const register = useCallback(
+    async (payload: RegisterPayload) => {
+      const res = await api.post('/auth/register', payload);
+      persistSession(res.data.token, res.data.user);
+    },
+    [persistSession]
   );
 
   const logout = useCallback(() => {
@@ -83,7 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout, hasRole }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout, hasRole }}>
       {children}
     </AuthContext.Provider>
   );

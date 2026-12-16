@@ -4,9 +4,36 @@ import {
   createAppointmentSchema,
   createDischargeSchema,
   patientSchema,
+  registerSchema,
 } from '../src/validators/schemas';
 
 describe('HIMS Zod Validators', () => {
+  it('blocks ADMIN self-registration and enforces strong passwords on registerSchema', () => {
+    const adminAttempt = registerSchema.safeParse({
+      name: 'Hacker',
+      email: 'bad@hims.demo',
+      password: 'Password@1',
+      role: 'ADMIN',
+    });
+    expect(adminAttempt.success).toBe(false);
+
+    const weakPass = registerSchema.safeParse({
+      name: 'Reception User',
+      email: 'rec@hims.demo',
+      password: 'weak',
+      role: 'RECEPTION',
+    });
+    expect(weakPass.success).toBe(false);
+
+    const validSignup = registerSchema.safeParse({
+      name: 'Dr. Kavya Singh',
+      email: 'kavya@hims.demo',
+      password: 'Password@1',
+      role: 'DOCTOR',
+      department: 'Cardiology',
+    });
+    expect(validSignup.success).toBe(true);
+  });
   it('validates patient registration fields', () => {
     const valid = patientSchema.safeParse({
       fullName: 'Riya Kapoor',

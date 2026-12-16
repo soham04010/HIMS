@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  ShieldAlert,
   ShieldCheck,
   Stethoscope,
   UserCheck,
@@ -18,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
-import { LoadingState, StatusBadge } from '@/components/ui/primitives';
+import { Card, LoadingState, StatusBadge } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
 import { UserRole } from '@/lib/types';
 
@@ -26,29 +27,80 @@ interface NavItem {
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
-  roles?: UserRole[];
+  roles: UserRole[];
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-  { label: 'Patients', href: '/patients', icon: Users },
-  { label: 'Appointments (OPD)', href: '/appointments', icon: CalendarClock },
-  { label: 'Doctors', href: '/doctors', icon: Stethoscope },
-  { label: 'IPD & Beds', href: '/ipd', icon: BedDouble },
-  { label: 'Billing & Payments', href: '/billing', icon: CreditCard },
-  { label: 'Discharges', href: '/discharges', icon: UserCheck },
-  { label: 'Staff & Roles', href: '/admin/users', icon: ShieldCheck, roles: ['ADMIN'] },
+  {
+    label: 'Dashboard',
+    href: '/dashboard',
+    icon: LayoutDashboard,
+    roles: ['ADMIN', 'RECEPTION', 'DOCTOR', 'BILLING'],
+  },
+  {
+    label: 'Patients',
+    href: '/patients',
+    icon: Users,
+    roles: ['ADMIN', 'RECEPTION', 'DOCTOR', 'BILLING'],
+  },
+  {
+    label: 'Appointments (OPD)',
+    href: '/appointments',
+    icon: CalendarClock,
+    roles: ['ADMIN', 'RECEPTION', 'DOCTOR'],
+  },
+  {
+    label: 'Doctors',
+    href: '/doctors',
+    icon: Stethoscope,
+    roles: ['ADMIN', 'RECEPTION'],
+  },
+  {
+    label: 'IPD & Beds',
+    href: '/ipd',
+    icon: BedDouble,
+    roles: ['ADMIN', 'RECEPTION', 'DOCTOR'],
+  },
+  {
+    label: 'Billing & Payments',
+    href: '/billing',
+    icon: CreditCard,
+    roles: ['ADMIN', 'RECEPTION', 'BILLING'],
+  },
+  {
+    label: 'Discharges',
+    href: '/discharges',
+    icon: UserCheck,
+    roles: ['ADMIN', 'RECEPTION', 'DOCTOR', 'BILLING'],
+  },
+  {
+    label: 'Staff & Audit Logs',
+    href: '/admin/users',
+    icon: ShieldCheck,
+    roles: ['ADMIN'],
+  },
+];
+
+const ROUTE_ACCESS: Array<{ prefix: string; roles: UserRole[] }> = [
+  { prefix: '/admin', roles: ['ADMIN'] },
+  { prefix: '/appointments', roles: ['ADMIN', 'RECEPTION', 'DOCTOR'] },
+  { prefix: '/consultations', roles: ['ADMIN', 'RECEPTION', 'DOCTOR'] },
+  { prefix: '/doctors', roles: ['ADMIN', 'RECEPTION'] },
+  { prefix: '/ipd', roles: ['ADMIN', 'RECEPTION', 'DOCTOR'] },
+  { prefix: '/billing', roles: ['ADMIN', 'RECEPTION', 'BILLING'] },
 ];
 
 export function AppShell({
   title,
   subtitle,
   actions,
+  allowedRoles,
   children,
 }: {
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
+  allowedRoles?: UserRole[];
   children: React.ReactNode;
 }) {
   const { user, loading, logout } = useAuth();
@@ -70,12 +122,16 @@ export function AppShell({
     );
   }
 
-  const visibleNav = NAV_ITEMS.filter(
-    (item) => !item.roles || item.roles.includes(user.role)
-  );
+  const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user.role));
+  const matchedRule = ROUTE_ACCESS.find((r) => pathname.startsWith(r.prefix));
+  const effectiveRoles = allowedRoles || matchedRule?.roles;
+  const isAuthorized = !effectiveRoles || effectiveRoles.includes(user.role);
 
   const navList = (
     <nav className="space-y-1 px-3 py-4">
+      <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+        {user.role} Workspace
+      </p>
       {visibleNav.map((item) => {
         const Icon = item.icon;
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -101,7 +157,7 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-slate-50 md:flex">
-      {/* Desktop Sidebar (adapted from CliniqueAI clinical aesthetic) */}
+      {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:shrink-0 md:flex-col md:border-r md:border-slate-200 md:bg-white md:sticky md:top-0 md:h-screen">
         <div className="flex h-16 items-center gap-3 border-b border-slate-100 px-5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900">
@@ -196,11 +252,34 @@ export function AppShell({
                 {subtitle && <p className="text-xs sm:text-sm text-slate-500">{subtitle}</p>}
               </div>
             </div>
-            {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+            {actions && isAuthorized && (
+              <div className="flex flex-wrap items-center gap-2">{actions}</div>
+            )}
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          {!isAuthorized ? (
+            <Card className="mx-auto max-w-lg p-8 text-center">
+              <ShieldAlert className="mx-auto h-10 w-10 text-rose-500" />
+              <h2 className="mt-3 text-base font-bold text-slate-900">
+                Module Not Available for {user.role} Role
+              </h2>
+              <p className="mt-1 text-sm text-slate-500">
+                Your current role does not have permission to access this screen. Use the sidebar to
+                navigate to your authorized modules.
+              </p>
+              <Link
+                href="/dashboard"
+                className="mt-5 inline-flex items-center rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Return to Dashboard
+              </Link>
+            </Card>
+          ) : (
+            children
+          )}
+        </main>
       </div>
     </div>
   );
