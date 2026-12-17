@@ -13,16 +13,18 @@ A full-stack, role-aware **Hospital Information Management System (HIMS)** MVP c
 
 ---
 
-## Demo Login Credentials
+## Demo / Reviewer Login Credentials
 
-All seeded demo accounts use the password **`Demo@123`** (also available as 1-click quick-fill buttons on `/login`):
+All seeded accounts use the password **`Demo@123`** (sign in at `/login`; roles are fetched automatically from the database):
 
 | Role | Email | Password | Permissions |
 | :--- | :--- | :--- | :--- |
-| **Admin** | `admin@hims.demo` | `Demo@123` | Full access, user/doctor/bed management, audited discharge due-override |
+| **Admin** | `admin@hims.demo` | `Demo@123` | Full access, user/doctor/bed management, audit trail & discharge due-override |
 | **Reception** | `reception@hims.demo` | `Demo@123` | Patient registration/edit, OPD booking/check-in, IPD admission & bed assignment |
 | **Doctor** | `doctor@hims.demo` | `Demo@123` | View OPD queue, record consultations/diagnosis/prescriptions, clinical discharge |
 | **Billing** | `billing@hims.demo` | `Demo@123` | Itemised bills, discounts/taxes, payment recording, dues tracking |
+
+> Staff can also self-register new `RECEPTION`, `DOCTOR`, or `BILLING` accounts at `/register` (`ADMIN` self-registration is blocked for security).
 
 ---
 
@@ -121,17 +123,25 @@ Interactive OpenAPI documentation is available at **`GET /api/docs`** and a Post
 
 ---
 
-## Deployment Guide
+## Deployment Guide (Neon PostgreSQL + Render + Vercel)
 
-1. **PostgreSQL:** Create a free PostgreSQL database on **Neon** or **Supabase** and copy its connection string.
-2. **Backend (Render / Railway):**
-   - Root directory: `backend`
-   - Build command: `npm install && npm run build`
-   - Start command: `npx prisma db push && npm run seed && npm start` (or run seed once via shell)
-   - Set env vars: `DATABASE_URL`, `JWT_SECRET`, `CLIENT_URL` (your Vercel URL), `NODE_ENV=production`
+1. **PostgreSQL Database (Neon):**
+   - Create a free project on [Neon](https://neon.tech) and copy the pooled/direct PostgreSQL `DATABASE_URL` (with `?sslmode=require`).
+2. **Backend API (Render Web Service):**
+   - Connect your GitHub repository and set **Root Directory** to `backend`.
+   - **Build Command:** `npm install --include=dev && npm run build`
+   - **Start Command:** `npx prisma db push && npm run seed:prod && npm start`
+   - **Environment Variables:**
+     - `NODE_ENV=production`
+     - `DATABASE_URL=<your-neon-postgresql-url>`
+     - `JWT_SECRET=<generate-a-long-random-string>`
+     - `JWT_EXPIRES_IN=7d`
+     - `CLIENT_URL=http://localhost:3000,https://<your-vercel-domain>.vercel.app`
 3. **Frontend (Vercel):**
-   - Root directory: `frontend`
-   - Set env var: `NEXT_PUBLIC_API_URL=https://<your-backend-domain>/api`
+   - Import the same GitHub repository on [Vercel](https://vercel.com) and set **Root Directory** to `frontend`.
+   - **Environment Variable:**
+     - `NEXT_PUBLIC_API_URL=https://<your-render-service>.onrender.com/api`
+   - Deploy, then add your live Vercel URL to `CLIENT_URL` on Render so CORS allows browser requests.
 
 ---
 

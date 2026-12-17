@@ -18,8 +18,8 @@ interface AuthContextValue {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string, role?: UserRole) => Promise<void>;
-  register: (payload: RegisterPayload) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
+  register: (payload: RegisterPayload) => Promise<User>;
   logout: () => void;
   hasRole: (...roles: UserRole[]) => boolean;
 }
@@ -74,9 +74,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = useCallback(
-    async (email: string, password: string, role?: UserRole) => {
-      const res = await api.post('/auth/login', { email, password, role });
+    async (email: string, password: string) => {
+      const res = await api.post('/auth/login', { email, password });
       persistSession(res.data.token, res.data.user);
+      return res.data.user as User;
     },
     [persistSession]
   );
@@ -85,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (payload: RegisterPayload) => {
       const res = await api.post('/auth/register', payload);
       persistSession(res.data.token, res.data.user);
+      return res.data.user as User;
     },
     [persistSession]
   );

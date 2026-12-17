@@ -11,6 +11,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",
     "seed": "tsx prisma/seed.ts",
+    "seed:prod": "node dist/prisma/seed.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

@@ -3,38 +3,14 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Activity,
-  ArrowRight,
-  CreditCard,
-  Loader2,
-  Shield,
-  ShieldCheck,
-  Stethoscope,
-  UserCheck,
-} from 'lucide-react';
+import { Activity, ArrowRight, Loader2, Shield } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { getErrorMessage } from '@/lib/api';
-import { UserRole } from '@/lib/types';
-import { cn } from '@/lib/utils';
-
-const PORTAL_ROLES: Array<{
-  role: UserRole;
-  label: string;
-  subtitle: string;
-  icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { role: 'RECEPTION', label: 'Reception', subtitle: 'OPD, Patients & IPD Desk', icon: UserCheck },
-  { role: 'DOCTOR', label: 'Doctor', subtitle: 'Consultations & Inpatients', icon: Stethoscope },
-  { role: 'BILLING', label: 'Billing', subtitle: 'Invoices & Payments', icon: CreditCard },
-  { role: 'ADMIN', label: 'Admin', subtitle: 'Governance & Overrides', icon: ShieldCheck },
-];
 
 export default function LoginPage() {
   const { user, login } = useAuth();
   const router = useRouter();
-  const [selectedRole, setSelectedRole] = useState<UserRole>('RECEPTION');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -49,16 +25,14 @@ export default function LoginPage() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      await login(email, password, selectedRole);
-      toast.success(`Signed in to ${selectedRole} workspace`);
+      const loggedInUser = await login(email, password);
+      toast.success(`Signed in as ${loggedInUser.name} (${loggedInUser.role})`);
     } catch (err) {
       toast.error(getErrorMessage(err, 'Invalid login credentials'));
     } finally {
       setSubmitting(false);
     }
   };
-
-  const activeMeta = PORTAL_ROLES.find((r) => r.role === selectedRole)!;
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col lg:flex-row">
@@ -77,15 +51,14 @@ export default function LoginPage() {
         <div className="my-10 space-y-5 max-w-lg">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-400/30 bg-teal-400/10 px-3 py-1 text-xs font-medium text-[#2bd4bd]">
             <Shield className="h-3.5 w-3.5" />
-            Role-Verified Clinical &amp; Billing Portal
+            Role-Aware Clinical &amp; Billing Portal
           </span>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight">
             Connected Care from Registration to Discharge.
           </h1>
           <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-            Each staff role accesses a dedicated workspace—receptionists manage OPD &amp; beds,
-            doctors conduct consultations, billing tracks charges &amp; settlements, and admins
-            oversee audits.
+            Sign in with your staff email and password—your role and authorized workspace
+            (Reception, Doctor, Billing, or Admin) are resolved automatically.
           </p>
         </div>
 
@@ -94,47 +67,16 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {/* Right Role-Based Login Card */}
+      {/* Right Login Card */}
       <div className="lg:w-1/2 flex items-center justify-center p-6 sm:p-12 bg-slate-50">
         <div className="w-full max-w-md space-y-5">
           <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
-            <h2 className="text-xl font-bold text-slate-900">Staff Portal Sign In</h2>
+            <h2 className="text-xl font-bold text-slate-900">Staff Sign In</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Select your staff role and enter your credentials.
+              Enter your credentials to access your role-based workspace.
             </p>
 
-            {/* Role Selector Tabs */}
-            <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {PORTAL_ROLES.map((item) => {
-                const Icon = item.icon;
-                const active = selectedRole === item.role;
-                return (
-                  <button
-                    key={item.role}
-                    type="button"
-                    onClick={() => setSelectedRole(item.role)}
-                    className={cn(
-                      'flex flex-col items-center justify-center rounded-xl border p-2.5 text-center transition-all',
-                      active
-                        ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
-                        : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:bg-slate-100'
-                    )}
-                  >
-                    <Icon
-                      className={cn('h-4 w-4 mb-1', active ? 'text-[#2bd4bd]' : 'text-slate-400')}
-                    />
-                    <span className="text-xs font-semibold">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 border border-slate-100">
-              Signing into <span className="font-semibold text-slate-900">{activeMeta.label}</span>{' '}
-              portal — {activeMeta.subtitle}
-            </div>
-
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
               <div>
                 <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
                   Staff Email
@@ -172,7 +114,7 @@ export default function LoginPage() {
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
                   <>
-                    Sign In as {activeMeta.label}
+                    Sign In
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
