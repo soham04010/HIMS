@@ -277,7 +277,7 @@ async function main() {
 
         await recalculateBillTx(tx, bill.id);
       }
-    });
+    }, { maxWait: 10000, timeout: 30000 });
   }
 
   console.log('Seed completed successfully.');
